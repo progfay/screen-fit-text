@@ -27,15 +27,63 @@
         line-height: 1;
         text-align: center;
       }
+
+      #fullscreen-button {
+        position: fixed;
+        right: 1rem;
+        bottom: 1rem;
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: 0.5rem;
+        border: none;
+        border-radius: 0.5rem;
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+        opacity: 0.5;
+        cursor: pointer;
+      }
+      #fullscreen-button:hover {
+        opacity: 1;
+      }
+      #fullscreen-button svg {
+        width: 100%;
+        height: 100%;
+      }
     </style>
   </head>
   <body>
     <div id="wrapper">
       <pre id="text" contenteditable="plaintext-only"></pre>
     </div>
+    <button id="fullscreen-button" type="button" aria-label="Toggle fullscreen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path id="fullscreen-icon-enter" d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+        <path id="fullscreen-icon-exit" d="M9 3v4a2 2 0 0 1-2 2H3m18 0h-4a2 2 0 0 1-2-2V3m0 18v-4a2 2 0 0 1 2-2h4M3 15h4a2 2 0 0 1 2 2v4" style="display: none" />
+      </svg>
+    </button>
   </body>
   <script>
     const pre = document.getElementById("text");
+    const fullscreenButton = document.getElementById("fullscreen-button");
+    const fullscreenIconEnter = document.getElementById("fullscreen-icon-enter");
+    const fullscreenIconExit = document.getElementById("fullscreen-icon-exit");
+
+    if (!document.fullscreenEnabled) {
+      fullscreenButton.style.display = "none";
+    }
+
+    fullscreenButton.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      const isFullscreen = document.fullscreenElement != null;
+      fullscreenIconEnter.style.display = isFullscreen ? "none" : "";
+      fullscreenIconExit.style.display = isFullscreen ? "" : "none";
+    });
 
     const countGrapheme = (str) => {
       const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
