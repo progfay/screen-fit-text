@@ -29,9 +29,10 @@
         height: 100dvh;
       }
       #text {
+        --min-font-size: 2rem;
         color: white;
         caret-color: white;
-        font-size: var(--font-size, 0);
+        font-size: var(--font-size, var(--min-font-size));
         line-height: 1;
         text-align: center;
       }
@@ -56,11 +57,11 @@
       const chars = Math.max(...lengths);
 
       if (lines === 0 || chars === 0) {
-        pre.style.setProperty("--font-size", "0");
+        pre.style.removeProperty("--font-size");
       } else {
         pre.style.setProperty(
           "--font-size",
-          `min(100dvw / ${chars}, 80dvh / ${lines})`
+          `max(var(--min-font-size), min(100dvw / ${chars}, 80dvh / ${lines}))`
         );
       }
     };
