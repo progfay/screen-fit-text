@@ -75,6 +75,11 @@
       const text = e.currentTarget.innerText;
       setFontSize(text);
     });
+    document.getElementById("wrapper").addEventListener("click", () => {
+      if (pre.innerText.trim() === "") {
+        pre.focus();
+      }
+    });
     pre.addEventListener("focusout", (e) => {
       const text = e.currentTarget.innerText;
       window.history.replaceState(window.history.state, "", `?${new URLSearchParams({ text })}`);
