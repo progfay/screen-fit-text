@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -20,6 +20,12 @@
       html,
       body {
         background: black;
+      }
+      html {
+        /* 明朝体を避け、各 OS 標準の角ゴシック系を優先する */
+        font-family: system-ui, -apple-system, "Hiragino Sans",
+          "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP",
+          "BIZ UDPGothic", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
       }
 
       #view {
@@ -68,7 +74,9 @@
         background: rgb(255 255 255 / 0.1);
         border: none;
         border-radius: 0.5rem;
-        font: 1rem/1.5 sans-serif;
+        font: inherit;
+        font-size: 1rem;
+        line-height: 1.5;
         resize: none;
       }
 
