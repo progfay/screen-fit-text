@@ -36,11 +36,57 @@
         line-height: 1;
         text-align: center;
       }
+
+      #toolbar {
+        position: fixed;
+        top: env(safe-area-inset-top);
+        left: env(safe-area-inset-left);
+        right: env(safe-area-inset-right);
+        display: flex;
+        justify-content: space-between;
+        padding: 0.5rem;
+        pointer-events: none;
+      }
+      #toolbar button {
+        pointer-events: auto;
+        color: white;
+        background: rgb(255 255 255 / 0.15);
+        border: none;
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.9rem;
+        font: inherit;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+      #toolbar button:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+      #view-actions,
+      #edit-actions {
+        display: contents;
+      }
+      #toolbar [hidden] {
+        display: none;
+      }
+      #edit-button {
+        margin-left: auto;
+        opacity: 0.4;
+      }
     </style>
   </head>
   <body>
     <div id="wrapper">
-      <pre id="text" contenteditable="plaintext-only"></pre>
+      <pre id="text"></pre>
+    </div>
+    <div id="toolbar">
+      <div id="view-actions">
+        <button id="edit-button" type="button" aria-label="編集">✎</button>
+      </div>
+      <div id="edit-actions">
+        <button id="clear-button" type="button">全削除</button>
+        <button id="done-button" type="button">完了</button>
+      </div>
     </div>
   </body>
   <script>
@@ -66,25 +112,88 @@
       }
     };
 
+    const viewActions = document.getElementById("view-actions");
+    const editActions = document.getElementById("edit-actions");
+    const clearButton = document.getElementById("clear-button");
+
+    const isViewMode = () => window.location.hash === "#view";
+
+    // ?text= は常につける。モードは #view の有無で決まる。
+    const syncUrl = (text) => {
+      const hash = isViewMode() ? "#view" : "";
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}?${new URLSearchParams({ text })}${hash}`
+      );
+    };
+
+    const applyMode = () => {
+      const view = isViewMode();
+      pre.setAttribute("contenteditable", view ? "false" : "plaintext-only");
+      viewActions.hidden = !view;
+      editActions.hidden = view;
+      if (view) {
+        pre.blur();
+      } else {
+        pre.focus();
+      }
+    };
+
+    const setMode = (view) => {
+      const text = pre.innerText;
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}?${new URLSearchParams({ text })}${view ? "#view" : ""}`
+      );
+      applyMode();
+    };
+
+    const update = () => {
+      const text = pre.innerText;
+      setFontSize(text);
+      clearButton.disabled = text === "";
+    };
+
     window.addEventListener("load", () => {
       const text =
         new URLSearchParams(window.location.search).get("text") ?? "text";
       pre.innerText = text;
-      setFontSize(text);
+      update();
+      syncUrl(text);
+      applyMode();
     });
-    pre.addEventListener("input", (e) => {
-      const text = e.currentTarget.innerText;
-      setFontSize(text);
+    window.addEventListener("hashchange", applyMode);
+    pre.addEventListener("input", () => {
+      update();
+      syncUrl(pre.innerText);
+    });
+    pre.addEventListener("focusout", () => {
+      update();
+      syncUrl(pre.innerText);
     });
     document.getElementById("wrapper").addEventListener("click", () => {
-      if (pre.innerText.trim() === "") {
+      if (!isViewMode() && pre.innerText.trim() === "") {
         pre.focus();
       }
     });
-    pre.addEventListener("focusout", (e) => {
-      const text = e.currentTarget.innerText;
-      window.history.replaceState(window.history.state, "", `?${new URLSearchParams({ text })}`);
-      setFontSize(text);
+
+    // ボタン操作で入力欄のフォーカス（キーボード）を外さない
+    document
+      .getElementById("toolbar")
+      .addEventListener("pointerdown", (e) => e.preventDefault());
+    document
+      .getElementById("edit-button")
+      .addEventListener("click", () => setMode(false));
+    document
+      .getElementById("done-button")
+      .addEventListener("click", () => setMode(true));
+    clearButton.addEventListener("click", () => {
+      pre.innerText = "";
+      update();
+      syncUrl("");
+      pre.focus();
     });
 
     if ("serviceWorker" in navigator) {
