@@ -1,4 +1,4 @@
-const CACHE_NAME = "screen-fit-text-v3";
+const CACHE_NAME = "screen-fit-text-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
