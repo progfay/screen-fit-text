@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Screen Fit Text</title>
     <link rel="manifest" href="manifest.json" />
     <link rel="icon" href="icons/icon-512.png" />
@@ -22,33 +22,57 @@
         background: black;
       }
 
-      #wrapper {
-        display: grid;
-        place-items: center;
+      #view {
+        display: flex; /* 回転時に画面より幅が広くても中央に置ける */
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
         width: 100dvw;
         height: 100dvh;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right)
+          env(safe-area-inset-bottom) env(safe-area-inset-left);
+        overflow: hidden;
       }
       #text {
-        --min-font-size: 2rem;
+        flex: none; /* 幅は fit() が決める */
         color: white;
-        caret-color: white;
-        font-size: var(--font-size, var(--min-font-size));
-        line-height: 1;
+        line-height: 1.1;
         text-align: center;
+        white-space: pre-wrap;
+        text-wrap: balance;
+        word-break: keep-all; /* 日本語は phrases() が入れた位置でだけ折り返す */
       }
 
-      #toolbar {
-        position: fixed;
-        top: env(safe-area-inset-top);
-        left: env(safe-area-inset-left);
-        right: env(safe-area-inset-right);
+      #edit {
         display: flex;
-        justify-content: space-between;
-        padding: 0.5rem;
-        pointer-events: none;
+        flex-direction: column;
+        gap: 0.5rem;
+        box-sizing: border-box;
+        height: 100dvh;
+        padding: calc(env(safe-area-inset-top) + 0.5rem)
+          calc(env(safe-area-inset-right) + 0.5rem)
+          calc(env(safe-area-inset-bottom) + 0.5rem)
+          calc(env(safe-area-inset-left) + 0.5rem);
       }
-      #toolbar button {
-        pointer-events: auto;
+      #field {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+      }
+      #input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
+        padding: 0.75rem 3.5rem 0.75rem 0.75rem;
+        color: white;
+        background: rgb(255 255 255 / 0.1);
+        border: none;
+        border-radius: 0.5rem;
+        font: 1rem/1.5 sans-serif;
+        resize: none;
+      }
+
+      button {
         color: white;
         background: rgb(255 255 255 / 0.15);
         border: none;
@@ -58,142 +82,168 @@
         font-size: 1rem;
         cursor: pointer;
       }
-      #toolbar button:disabled {
+      button:disabled {
         opacity: 0.3;
         cursor: default;
       }
-      #view-actions,
-      #edit-actions {
-        display: contents;
+      #clear-button {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
       }
-      #toolbar [hidden] {
-        display: none;
+      #view-button {
+        align-self: flex-end;
+      }
+      #view.rotated #text {
+        transform: rotate(90deg);
+      }
+      #edit-button,
+      #rotate-button {
+        position: fixed;
+        top: calc(env(safe-area-inset-top) + 0.5rem);
+        opacity: 0.4;
       }
       #edit-button {
-        margin-left: auto;
-        opacity: 0.4;
+        right: calc(env(safe-area-inset-right) + 0.5rem);
+      }
+      #rotate-button {
+        left: calc(env(safe-area-inset-left) + 0.5rem);
+      }
+      [hidden] {
+        display: none !important;
       }
     </style>
   </head>
   <body>
-    <div id="wrapper">
-      <pre id="text"></pre>
+    <div id="edit" hidden>
+      <button id="view-button" type="button">表示</button>
+      <div id="field">
+        <textarea id="input" aria-label="表示するテキスト"></textarea>
+        <button id="clear-button" type="button" aria-label="全削除">✕</button>
+      </div>
     </div>
-    <div id="toolbar">
-      <div id="view-actions">
-        <button id="edit-button" type="button" aria-label="編集">✎</button>
-      </div>
-      <div id="edit-actions">
-        <button id="clear-button" type="button">全削除</button>
-        <button id="done-button" type="button">完了</button>
-      </div>
+    <div id="view" hidden>
+      <div id="text" lang="ja"></div>
+      <button id="rotate-button" type="button" aria-label="回転">⟳</button>
+      <button id="edit-button" type="button" aria-label="編集">✎</button>
     </div>
   </body>
   <script>
-    const pre = document.getElementById("text");
-
-    const countGrapheme = (str) => {
-      const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
-      return [...segmenter.segment(str)].length;
-    };
-
-    const setFontSize = (text) => {
-      const lengths = text.split("\n").map(countGrapheme);
-      const lines = lengths.length;
-      const chars = Math.max(...lengths);
-
-      if (lines === 0 || chars === 0) {
-        pre.style.removeProperty("--font-size");
-      } else {
-        pre.style.setProperty(
-          "--font-size",
-          `max(var(--min-font-size), min(100dvw / ${chars}, 80dvh / ${lines}))`
-        );
-      }
-    };
-
-    const viewActions = document.getElementById("view-actions");
-    const editActions = document.getElementById("edit-actions");
+    const edit = document.getElementById("edit");
+    const view = document.getElementById("view");
+    const input = document.getElementById("input");
+    const text = document.getElementById("text");
     const clearButton = document.getElementById("clear-button");
 
     const isViewMode = () => window.location.hash === "#view";
 
     // ?text= は常につける。モードは #view の有無で決まる。
-    const syncUrl = (text) => {
-      const hash = isViewMode() ? "#view" : "";
+    const syncUrl = (hash = window.location.hash) => {
       window.history.replaceState(
         window.history.state,
         "",
-        `${window.location.pathname}?${new URLSearchParams({ text })}${hash}`
+        `${window.location.pathname}?${new URLSearchParams({ text: input.value })}${hash}`
       );
+      clearButton.disabled = input.value === "";
     };
 
-    const applyMode = () => {
-      const view = isViewMode();
-      pre.setAttribute("contenteditable", view ? "false" : "plaintext-only");
-      viewActions.hidden = !view;
-      editActions.hidden = view;
-      if (view) {
-        pre.blur();
-      } else {
-        pre.focus();
+    // 文節の区切りにゼロ幅スペースを入れる。ひらがな始まりの語や記号は前にくっつける
+    // ponytail: 簡易な文節判定。ひらがなだけの長文は折り返せず小さくなる。困ったら BudouX
+    const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
+    const phrases = (str) => {
+      let result = "";
+      let prev = "";
+      for (const { segment } of segmenter.segment(str)) {
+        const startsPhrase =
+          /^(?!\p{sc=Hiragana})[\p{L}\p{N}\p{Ps}]/u.test(segment) &&
+          !/^[おご]$|[\p{Ps}\p{N}]$/u.test(prev);
+        if (result && startsPhrase) result += "\u200B";
+        result += segment;
+        prev = segment;
+      }
+      return result;
+    };
+    console.assert(
+      phrases("本日の受付は終了しました") === "本日の\u200B受付は\u200B終了しました"
+    );
+
+    // 改行は phrases() の区切りでブラウザに任せ、画面に収まる最大のフォントサイズを二分探索する
+    const fit = () => {
+      if (view.hidden || !text.textContent) return;
+      const style = getComputedStyle(view);
+      let maxWidth =
+        view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      let maxHeight =
+        view.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      if (view.classList.contains("rotated")) [maxWidth, maxHeight] = [maxHeight, maxWidth];
+      text.style.width = `${maxWidth}px`;
+      let low = 1;
+      let high = Math.max(view.clientWidth, view.clientHeight);
+      while (high - low > 1) {
+        const mid = (low + high) / 2;
+        text.style.fontSize = `${mid}px`;
+        const fits =
+          text.scrollWidth <= text.clientWidth && text.scrollHeight <= maxHeight;
+        if (fits) low = mid;
+        else high = mid;
+      }
+      text.style.fontSize = `${low}px`;
+    };
+
+    const applyMode = (isView = isViewMode()) => {
+      view.hidden = !isView;
+      edit.hidden = isView;
+      if (isView) {
+        text.textContent = phrases(input.value.trim());
+        fit();
       }
     };
 
-    const setMode = (view) => {
-      const text = pre.innerText;
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}?${new URLSearchParams({ text })}${view ? "#view" : ""}`
-      );
-      applyMode();
-    };
-
-    const update = () => {
-      const text = pre.innerText;
-      setFontSize(text);
-      clearButton.disabled = text === "";
+    const focusAll = () => {
+      input.focus();
+      input.select();
     };
 
     window.addEventListener("load", () => {
-      const text =
+      input.value =
         new URLSearchParams(window.location.search).get("text") ?? "text";
-      pre.innerText = text;
-      update();
-      syncUrl(text);
+      syncUrl();
       applyMode();
+      if (!isViewMode()) input.focus();
     });
-    window.addEventListener("hashchange", applyMode);
-    pre.addEventListener("input", () => {
-      update();
-      syncUrl(pre.innerText);
+    new ResizeObserver(fit).observe(view);
+    window.addEventListener("popstate", () => {
+      syncUrl(); // 履歴に残った古い ?text= を今の入力で上書き
+      applyMode();
+      if (!isViewMode()) focusAll();
     });
-    pre.addEventListener("focusout", () => {
-      update();
-      syncUrl(pre.innerText);
-    });
-    document.getElementById("wrapper").addEventListener("click", () => {
-      if (!isViewMode() && pre.innerText.trim() === "") {
-        pre.focus();
-      }
-    });
+    input.addEventListener("input", () => syncUrl());
 
     // ボタン操作で入力欄のフォーカス（キーボード）を外さない
+    clearButton.addEventListener("pointerdown", (e) => e.preventDefault());
     document
-      .getElementById("toolbar")
-      .addEventListener("pointerdown", (e) => e.preventDefault());
-    document
-      .getElementById("edit-button")
-      .addEventListener("click", () => setMode(false));
-    document
-      .getElementById("done-button")
-      .addEventListener("click", () => setMode(true));
+      .getElementById("view-button")
+      .addEventListener("click", () => {
+        syncUrl();
+        window.history.pushState({ fromEdit: true }, "", `${window.location.search}#view`);
+        applyMode();
+      });
+    document.getElementById("edit-button").addEventListener("click", () => {
+      // #view を直接開いた場合は戻る先がないので、URL を書き換えるだけ
+      const canGoBack = window.history.state?.fromEdit;
+      if (!canGoBack) syncUrl("");
+      applyMode(false);
+      focusAll(); // iOS はユーザー操作の中で呼ばないとキーボードが出ない
+      if (canGoBack) window.history.back();
+    });
+    document.getElementById("rotate-button").addEventListener("click", () => {
+      view.classList.toggle("rotated");
+      fit();
+    });
     clearButton.addEventListener("click", () => {
-      pre.innerText = "";
-      update();
-      syncUrl("");
-      pre.focus();
+      input.value = "";
+      syncUrl();
+      input.focus();
     });
 
     if ("serviceWorker" in navigator) {
