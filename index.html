@@ -131,7 +131,7 @@
       </div>
     </div>
     <div id="view" hidden>
-      <div id="text" lang="ja"></div>
+      <div id="text"></div>
       <button id="rotate-button" type="button" aria-label="回転">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />
@@ -165,8 +165,8 @@
 
     // 文節の区切りにゼロ幅スペースを入れる。ひらがな始まりの語や記号は前にくっつける
     // ponytail: 簡易な文節判定。ひらがなだけの長文は折り返せず小さくなる。困ったら BudouX
-    const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
-    const phrases = (str) => {
+    const phrases = (str, lang) => {
+      const segmenter = new Intl.Segmenter(lang, { granularity: "word" });
       let result = "";
       let prev = "";
       for (const { segment } of segmenter.segment(str)) {
@@ -180,8 +180,39 @@
       return result;
     };
     console.assert(
-      phrases("本日の受付は終了しました") === "本日の\u200B受付は\u200B終了しました"
+      phrases("本日の受付は終了しました", "ja") === "本日の\u200B受付は\u200B終了しました"
     );
+
+    // LanguageDetector が使えないときの、文字の種類による判定
+    const detect = (str) =>
+      /[\p{sc=Hiragana}\p{sc=Katakana}]/u.test(str) ? "ja"
+      : /\p{sc=Hangul}/u.test(str) ? "ko"
+      : /\p{sc=Han}/u.test(str) ? "zh"
+      : "en";
+
+    let detector;
+    const getDetector = () =>
+      (detector ??= globalThis.LanguageDetector?.create().catch(() => {
+        detector = undefined; // ユーザー操作がないと失敗することがあるので、次回また試す
+      }));
+
+    const render = (str, lang) => {
+      text.lang = lang;
+      text.textContent = phrases(str, lang);
+      fit();
+    };
+
+    // まず簡易判定ですぐ表示し、LanguageDetector の結果が出たら差し替える
+    const showText = async () => {
+      const str = input.value.trim();
+      render(str, detect(str));
+      // create() はユーザー操作が要るので、await より前に呼ぶ
+      const result = await getDetector();
+      if (!result || !str) return;
+      const [top] = await result.detect(str);
+      const isSure = top?.confidence > 0.5 && top.detectedLanguage !== "und";
+      if (isSure && input.value.trim() === str) render(str, top.detectedLanguage);
+    };
 
     // 改行は phrases() の区切りでブラウザに任せ、画面に収まる最大のフォントサイズを二分探索する
     const fit = () => {
@@ -209,10 +240,7 @@
     const applyMode = (isView = isViewMode()) => {
       view.hidden = !isView;
       edit.hidden = isView;
-      if (isView) {
-        text.textContent = phrases(input.value.trim());
-        fit();
-      }
+      if (isView) showText();
     };
 
     const focusAll = () => {
